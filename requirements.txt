@@ -1,0 +1,9 @@
+flask
+flask-cors
+opencv-python
+rasterio
+scikit-learn
+pandas
+numpy
+matplotlib
+xgboost

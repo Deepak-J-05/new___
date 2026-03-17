@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Forest Encroachment Detection</title>
+    
+    <!-- React & ReactDOM from CDN -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for in-browser JSX compilation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS for Quick Styling (V3 via CDN is easiest for standalone HTML) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        body { background-color: #f8fafc; font-family: 'Inter', sans-serif; }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #10b981;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const App = () => {
+            const [pastImage, setPastImage] = useState(null);
+            const [presentImage, setPresentImage] = useState(null);
+            const [pastPreview, setPastPreview] = useState(null);
+            const [presentPreview, setPresentPreview] = useState(null);
+            
+            const [distRoad, setDistRoad] = useState(1000);
+            const [distVillage, setDistVillage] = useState(5000);
+            const [priorRate, setPriorRate] = useState(0.2);
+            
+            const [loading, setLoading] = useState(false);
+            const [results, setResults] = useState(null);
+            const [error, setError] = useState(null);
+            const [feedbackGiven, setFeedbackGiven] = useState(false);
+
+            const handleImageChange = (e, type) => {
+                const file = e.target.files[0];
+                if (file) {
+                    if (type === 'past') {
+                        setPastImage(file);
+                        setPastPreview(URL.createObjectURL(file));
+                    } else {
+                        setPresentImage(file);
+                        setPresentPreview(URL.createObjectURL(file));
+                    }
+                }
+            };
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                if (!pastImage || !presentImage) {
+                    setError("Please upload both past and present images.");
+                    return;
+                }
+
+                setError(null);
+                setLoading(true);
+                setResults(null);
+                setFeedbackGiven(false);
+
+                const formData = new FormData();
+                formData.append('past_image', pastImage);
+                formData.append('present_image', presentImage);
+                formData.append('dist_road', distRoad);
+                formData.append('dist_village', distVillage);
+                formData.append('prior_rate', priorRate);
+
+                try {
+                    // Check if running from file:// or a different port (like Live Server)
+                    const baseUrl = window.location.protocol === 'file:' || window.location.port !== '5000' 
+                        ? 'http://127.0.0.1:5000' 
+                        : '';
+                    
+                    const response = await fetch(`${baseUrl}/api/detect`, {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        setResults(data);
+                    } else {
+                        setError(data.error || "An error occurred during detection.");
+                    }
+                } catch (err) {
+                    setError("Failed to connect to the analysis server.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            const submitFeedback = async (isCorrect, notes = '') => {
+                try {
+                    const baseUrl = window.location.protocol === 'file:' || window.location.port !== '5000' 
+                        ? 'http://127.0.0.1:5000' 
+                        : '';
+                        
+                    await fetch(`${baseUrl}/api/feedback`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            past_path: 'web_upload_past',
+                            present_path: 'web_upload_present',
+                            is_correct: isCorrect,
+                            notes: notes
+                        })
+                    });
+                    setFeedbackGiven(true);
+                } catch (err) {
+                    console.error("Failed to submit feedback");
+                }
+            };
+
+            return (
+                <div className="min-h-screen pb-12">
+                    {/* Header */}
+                    <header className="bg-emerald-800 text-white p-6 shadow-md">
+                        <div className="max-w-7xl mx-auto flex items-center gap-3">
+                            <span className="text-3xl">🌲</span>
+                            <div>
+                                <h1 className="text-2xl font-bold tracking-tight">Forest Encroachment Detection</h1>
+                                <p className="text-emerald-100 text-sm mt-1">AI-Powered Temporal Satellite Analysis</p>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-7xl mx-auto mt-8 px-4 grid grid-cols-1 lg:grid-cols-4 gap-8">
+                        
+                        {/* Sidebar Controls */}
+                        <div className="lg:col-span-1 bg-white p-6 rounded-xl shadow-sm border border-slate-100 h-fit">
+                            <h2 className="text-lg font-semibold text-slate-800 mb-4 border-b pb-2">Data Input</h2>
+                            
+                            <form onSubmit={handleSubmit} className="space-y-5">
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-700 mb-1">Past Image (Reference)</label>
+                                    <input type="file" accept="image/*" onChange={(e) => handleImageChange(e, 'past')} className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"/>
+                                </div>
+                                
+                                <div>
+                                    <label className="block text-sm font-medium text-slate-700 mb-1">Present Image</label>
+                                    <input type="file" accept="image/*" onChange={(e) => handleImageChange(e, 'present')} className="w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer"/>
+                                </div>
+
+                                <div className="pt-4 border-t">
+                                    <h3 className="text-sm font-semibold text-slate-800 mb-3">Risk Predictor Focus</h3>
+                                    
+                                    <div className="space-y-4">
+                                        <div>
+                                            <div className="flex justify-between text-xs text-slate-500 mb-1">
+                                                <label>Dist. to Road</label>
+                                                <span>{distRoad}m</span>
+                                            </div>
+                                            <input type="range" min="100" max="10000" step="100" value={distRoad} onChange={(e) => setDistRoad(e.target.value)} className="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+                                        </div>
+                                        
+                                        <div>
+                                            <div className="flex justify-between text-xs text-slate-500 mb-1">
+                                                <label>Dist. to Village</label>
+                                                <span>{distVillage}m</span>
+                                            </div>
+                                            <input type="range" min="100" max="15000" step="100" value={distVillage} onChange={(e) => setDistVillage(e.target.value)} className="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+                                        </div>
+                                        
+                                        <div>
+                                            <div className="flex justify-between text-xs text-slate-500 mb-1">
+                                                <label>Historical Rate</label>
+                                                <span>{priorRate}</span>
+                                            </div>
+                                            <input type="range" min="0" max="1" step="0.1" value={priorRate} onChange={(e) => setPriorRate(e.target.value)} className="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer" />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button type="submit" disabled={loading} className="w-full mt-6 bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5 px-4 rounded-lg transition duration-150 ease-in-out disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center">
+                                    {loading ? <div className="spinner w-5 h-5 border-2 border-emerald-200 border-l-white"></div> : 'Detect Encroachment'}
+                                </button>
+                            </form>
+                            
+                            {error && (
+                                <div className="mt-4 p-3 bg-red-50 text-red-600 text-sm rounded-lg border border-red-100">
+                                    {error}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Main Content Area */}
+                        <div className="lg:col-span-3 space-y-6">
+                            
+                            {/* Input Previews */}
+                            <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                                <h2 className="text-xl font-bold text-slate-800 mb-4">Input Imagery</h2>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-200 rounded-lg bg-slate-50 aspect-square overflow-hidden relative">
+                                        {pastPreview ? (
+                                            <img src={pastPreview} alt="Past Preview" className="absolute inset-0 w-full h-full object-cover" />
+                                        ) : (
+                                            <span className="text-slate-400 text-sm">Past Image Preview</span>
+                                        )}
+                                    </div>
+                                    <div className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-slate-200 rounded-lg bg-slate-50 aspect-square overflow-hidden relative">
+                                        {presentPreview ? (
+                                            <img src={presentPreview} alt="Present Preview" className="absolute inset-0 w-full h-full object-cover" />
+                                        ) : (
+                                            <span className="text-slate-400 text-sm">Present Image Preview</span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Results Area */}
+                            {results && (
+                                <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 animate-fade-in">
+                                    <h2 className="text-xl font-bold text-slate-800 mb-6">Analysis Results</h2>
+                                    
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                        
+                                        {/* Main Overlay Image */}
+                                        <div className="md:col-span-2">
+                                            <div className="rounded-lg overflow-hidden border border-slate-200 shadow-sm relative">
+                                                <img src={results.result_image} alt="Detections" className="w-full h-auto" />
+                                                <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-2 py-1 rounded backdrop-blur-sm">
+                                                    Analysis Overlay
+                                                </div>
+                                            </div>
+
+                                            {/* Feedback Form */}
+                                            {!feedbackGiven ? (
+                                                <div className="mt-6 p-4 bg-emerald-50 rounded-lg border border-emerald-100">
+                                                    <h3 className="text-sm font-bold text-emerald-800 mb-2">Expert Feedback Loop</h3>
+                                                    <p className="text-xs text-emerald-600 mb-3">Help improve the model by confirming these detections.</p>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <button onClick={() => submitFeedback('Yes')} className="px-4 py-1.5 bg-white border border-emerald-200 text-emerald-700 text-sm rounded shadow-sm hover:bg-emerald-600 hover:text-white transition">Accurate</button>
+                                                        <button onClick={() => submitFeedback('Partial')} className="px-4 py-1.5 bg-white border border-yellow-200 text-yellow-700 text-sm rounded shadow-sm hover:bg-yellow-500 hover:text-white transition">Partial</button>
+                                                        <button onClick={() => submitFeedback('No')} className="px-4 py-1.5 bg-white border border-red-200 text-red-700 text-sm rounded shadow-sm hover:bg-red-500 hover:text-white transition">Inaccurate</button>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <div className="mt-6 p-3 bg-green-50 text-green-700 text-sm rounded-lg border border-green-100 flex items-center gap-2">
+                                                    <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd"></path></svg>
+                                                    Feedback recorded. Thank you!
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Metrics & Heatmap */}
+                                        <div className="space-y-6">
+                                            {/* Top Level Metric */}
+                                            <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+                                                <div className="text-slate-500 text-sm font-medium mb-1">Total Changes</div>
+                                                <div className="text-4xl font-bold text-slate-800">{results.detections.length}</div>
+                                            </div>
+
+                                            {/* Breakdown */}
+                                            <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+                                                <div className="text-slate-800 font-semibold mb-3 border-b border-slate-200 pb-2">Classification Breakdown</div>
+                                                <ul className="space-y-3 text-sm">
+                                                    <li className="flex justify-between items-center">
+                                                        <span className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-[#8B4513]"></div> Logging</span>
+                                                        <span className="font-semibold">{results.detections.filter(d => d.class === 'Logging').length}</span>
+                                                    </li>
+                                                    <li className="flex justify-between items-center">
+                                                        <span className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-slate-500"></div> Construction</span>
+                                                        <span className="font-semibold">{results.detections.filter(d => d.class === 'Construction').length}</span>
+                                                    </li>
+                                                    <li className="flex justify-between items-center">
+                                                        <span className="flex items-center gap-2"><div className="w-3 h-3 rounded-full bg-orange-500"></div> Natural</span>
+                                                        <span className="font-semibold">{results.detections.filter(d => d.class === 'Natural').length}</span>
+                                                    </li>
+                                                </ul>
+                                            </div>
+
+                                            {/* Risk Profile */}
+                                            <div className="bg-slate-50 p-4 rounded-lg border border-slate-100">
+                                                <div className="text-slate-800 font-semibold mb-3 border-b border-slate-200 pb-2">Risk Prediction</div>
+                                                <div className="mb-3">
+                                                    <div className="flex justify-between text-sm mb-1">
+                                                        <span className="text-slate-600">Future Risk Score</span>
+                                                        <span className={`font-bold ${results.risk_score > 0.7 ? 'text-red-600' : results.risk_score > 0.4 ? 'text-orange-500' : 'text-green-600'}`}>
+                                                            {(results.risk_score * 100).toFixed(1)}%
+                                                        </span>
+                                                    </div>
+                                                    <div className="w-full bg-slate-200 rounded-full h-2">
+                                                        <div className={`h-2 rounded-full ${results.risk_score > 0.7 ? 'bg-red-500' : results.risk_score > 0.4 ? 'bg-orange-500' : 'bg-green-500'}`} style={{width: `${Math.min(results.risk_score * 100, 100)}%`}}></div>
+                                                    </div>
+                                                </div>
+                                                
+                                                <div className="mt-4 rounded border border-slate-200 overflow-hidden">
+                                                    <img src={results.heatmap_image} alt="Risk Heatmap" className="w-full" />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                    </div>
+                                </div>
+                            )}
+
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
